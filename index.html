@@ -216,6 +216,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .row.moved{outline:2px solid var(--accent);outline-offset:2px}
 .fixmap{position:relative;z-index:0;isolation:isolate;height:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg);cursor:crosshair}
 .fixmapinfo{color:var(--ink)}
+.fixbtn.del{border-color:var(--warn);color:var(--warn)}
+.fixbtn.arm,#videos .mini.arm{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+#videos .vidbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:-8px}
+#videos .vidbar span{font:500 .82rem var(--mono);color:var(--muted);overflow-wrap:anywhere}
 </style></head><body>
 <main class="wrap">
   <header class="hdr">
@@ -308,6 +312,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <video id="v-vid" controls playsinline muted preload="metadata" hidden></video>
     <div class="hud" id="v-hud"><span>14:35:20</span><span>50,63802 N · 14,53613 O</span><span>84 km/h</span></div>
   </section>
+  <div class="vidbar" id="v-vidBar" hidden><span id="v-vidName"></span><button type="button" class="mini del" id="v-delVid">Video entfernen</button></div>
 
   <section class="mark" aria-label="Clip markieren">
     <div class="opt"><span>Clip-Länge</span>
@@ -690,8 +695,12 @@ function showMsg(t){const m=$('f-msg');m.textContent=t||'';m.hidden=!t;}
 const M=window.__man;
 const resolveMan=m=>M.resolve(m,S.track,kmAtTime,kmAtPos);
 function fixBtn(r){if(S.sample||r.pi==null||(S.fix&&S.fix.pi===r.pi))return '';
-  if(r.man)return `<span class="fixctl"><button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ändern</button><button type="button" class="fixbtn plain" data-fixdel="${r.pi}">Ergänzung entfernen</button></span>`;
-  return r.none?`<span class="fixctl"><button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ergänzen</button></span>`:'';}
+  const del=`<button type="button" class="fixbtn del" data-delphoto="${r.pi}">Foto entfernen</button>`;
+  if(r.man)return `<span class="fixctl"><button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ändern</button><button type="button" class="fixbtn plain" data-fixdel="${r.pi}">Ergänzung entfernen</button>${del}</span>`;
+  return `<span class="fixctl">${r.none?`<button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ergänzen</button>`:''}${del}</span>`;}
+/* Zweimal tippen zum Entfernen */
+function armed(b,label){if(b.classList.contains('arm'))return true;b.classList.add('arm');b.textContent='Wirklich entfernen?';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent=label;}},3000);return false;}
+function photoInfo(){const n=S.photos.length;$('f-imgInfo').textContent=n?n+(n===1?' Foto':' Fotos')+' geladen · antippen für mehr':'Handy oder Helmkamera';$('f-pickImg').classList.toggle('done',n>0);}
 function fixBox(r){if(S.sample||!S.fix||S.fix.pi!==r.pi)return '';const p=S.photos[r.pi];const val=S.fix.val!=null?S.fix.val:M.valOf(p.man,S.fix.kind);return M.fixHtml(S.fix.kind,val,S.fix.err);}
 function applyFix(){const pi=S.fix.pi,p=S.photos[pi];if(!p){S.fix=null;render();return;}
   const inp=document.querySelector('#f-list .fix input'),val=inp?inp.value:'';
@@ -699,6 +708,7 @@ function applyFix(){const pi=S.fix.pi,p=S.photos[pi];if(!p){S.fix=null;render();
   if(R.err){S.fix.err=R.err;S.fix.val=val;render();M.focus('f-list');return;}
   p.man=res.man;S.fix=null;render();M.flash('f-list',pi);}
 $('f-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.delphoto!=null){if(!armed(b,'Foto entfernen'))return;const p=S.photos.splice(+b.dataset.delphoto,1)[0];if(p)URL.revokeObjectURL(p.url);S.fix=null;photoInfo();render();return;}
   if(b.dataset.fixopen!=null){const pi=+b.dataset.fixopen,p=S.photos[pi];if(!p)return;S.fix={pi,kind:p.man?p.man.kind:'time',val:null,err:''};render();M.focus('f-list');return;}
   if(b.dataset.fixdel!=null){const pi=+b.dataset.fixdel,p=S.photos[pi];if(p)delete p.man;S.fix=null;render();M.flash('f-list',pi);return;}
   if(!S.fix)return;
@@ -1103,6 +1113,7 @@ function render(){
   let preset=false;document.querySelectorAll('#v-lenSeg button').forEach(b=>{const on=+b.dataset.len===S.len;preset=preset||on;b.setAttribute('aria-pressed',String(on));});
   if(document.activeElement!==$('v-lenIn'))$('v-lenIn').value=S.len;$('v-lenStep').classList.toggle('on',!preset);
   $('v-qSel').value=S.q;$('v-addBtn').disabled=S.sample||!curV();
+  {const v=S.sample?null:curV();$('v-vidBar').hidden=!v;if(v){const n=S.clips.filter(c=>c.vid===v.id).length;$('v-vidName').textContent=v.name+(n?' · '+n+(n>1?' Clips':' Clip'):'');}}
   renderTabs();renderList();hud();drawMap();
 }
 function selectVideo(id){const v=S.videos.find(x=>x.id===id);if(!v)return;S.cur=id;vid.src=v.preview;vid.hidden=false;$('v-ph').hidden=true;render();}
@@ -1164,6 +1175,14 @@ $('v-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.fix==='cancel'){S.fix=null;renderList();return;}
   if(b.dataset.fix==='ok')vApplyFix();});
 $('v-list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.fix')){e.preventDefault();vApplyFix();}});
+$('v-delVid').addEventListener('click',()=>{const b=$('v-delVid'),v=curV();if(!v||S.busy)return;
+  if(!b.classList.contains('arm')){const n=S.clips.filter(c=>c.vid===v.id).length;b.classList.add('arm');b.textContent=n?'Video und '+n+(n>1?' Clips':' Clip')+' entfernen?':'Wirklich entfernen?';
+    setTimeout(()=>{b.classList.remove('arm');b.textContent='Video entfernen';},3500);return;}
+  b.classList.remove('arm');b.textContent='Video entfernen';
+  S.clips=S.clips.filter(c=>c.vid!==v.id);S.fix=null;S.videos=S.videos.filter(x=>x!==v);S.cur=null;
+  vid.pause();vid.removeAttribute('src');vid.load();URL.revokeObjectURL(v.preview);
+  if(S.videos.length){$('v-vidInfo').textContent=S.videos.length+(S.videos.length>1?' Videos':' Video')+' geladen · '+fmtDate(S.videos[0].t0)+' · antippen für mehr';showMsg('');selectVideo(S.videos[0].id);}
+  else{vid.hidden=true;$('v-ph').hidden=false;$('v-pickVid').classList.remove('done');$('v-vidInfo').textContent='Dashcam oder Helmkamera wählen (.MOV, .MP4, mehrere möglich)';showMsg('');render();}});
 $('v-zipBtn').addEventListener('click',async()=>{
   const msg=$('v-zipMsg'),btn=$('v-zipBtn'),bar=$('v-bar'),fill=$('v-barFill');const say=t=>{msg.textContent=t;msg.hidden=!t;};
   if(!window.JSZip){say('Die ZIP-Bibliothek wurde nicht geladen. Prüfe die Internetverbindung und lade die Seite neu.');return;}
