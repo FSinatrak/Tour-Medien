@@ -2,6 +2,7 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tour-Medien</title>
+<meta name="claude:search" content="Werkzeug für Motorradtouren: GPX-Strecke laden, Fotos und Videoclips den Streckenkilometern zuordnen und als ZIP für ein Kartenvideo exportieren. Listen mit Kilometerschildern, Streckenband und Pausen; fehlende Aufnahmedaten lassen sich per Uhrzeit, Kilometer oder Kartenklick ergänzen.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
@@ -213,6 +214,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .fixerr{margin:0;font-size:.88rem;color:var(--warn)}
 .fixbtns{display:flex;gap:8px;flex-wrap:wrap}
 .row.moved{outline:2px solid var(--accent);outline-offset:2px}
+.fixmap{position:relative;z-index:0;isolation:isolate;height:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg);cursor:crosshair}
+.fixmapinfo{color:var(--ink)}
 </style></head><body>
 <main class="wrap">
   <header class="hdr">
@@ -281,7 +284,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <p><b>Auto</b> nimmt den Fotostandort, wenn das Foto GPS-Daten hat, und sonst die Aufnahmezeit. Bei Strecken, die du doppelt fährst, entscheidet die Zeit, welcher Durchgang gemeint ist.</p>
     <p>Liegen die Kilometer per Zeit daneben, geht die Kamera-Uhr falsch. Stell die Korrektur so ein, dass ein Foto mit bekanntem Ort stimmt.</p>
     <p><b>Nicht zuzuordnen</b> sind Fotos ohne Aufnahmezeit und ohne Standort, etwa von der Helmkamera oder aus Messengern, und Fotos ohne Standort, deren Uhrzeit mehr als 15 Minuten außerhalb der Tour liegt, etwa von Kameras mit falsch gestellter Uhr. Sie stehen am Ende der Liste und kommen trotzdem mit in die ZIP-Datei, mit ihrem ursprünglichen Namen, z.&nbsp;B. <code>12_ohne-km_IMG_0815.jpg</code>. Den Platz in AvoMap wählst du dann selbst.</p>
-    <p><b>Daten ergänzen:</b> Bei so einem Foto kannst du Uhrzeit, GPS-Position oder Streckenkilometer von Hand eintragen. Dann rückt es an die passende Stelle, und die Kopie in der ZIP-Datei bekommt Aufnahmezeit und Standort mitgeschrieben (aus deiner GPX-Strecke ergänzt). Dein Original bleibt unverändert.</p>
+    <p><b>Daten ergänzen:</b> Bei so einem Foto kannst du Uhrzeit, GPS-Position oder Streckenkilometer von Hand eintragen. Dann rückt es an die passende Stelle, und die Kopie in der ZIP-Datei bekommt Aufnahmezeit und Standort mitgeschrieben (aus deiner GPX-Strecke ergänzt). Bei GPS kannst du die Stelle auch auf einer Karte mit deiner Strecke antippen. Dein Original bleibt unverändert.</p>
     <p><b>Pausen</b> (P) liest die App aus der GPX-Datei: Stellen, an denen du mindestens so lange wie eingestellt (Standard 7 Minuten) im Umkreis von etwa 75 m geblieben bist, auch wenn das Gerät in der Zeit nichts aufgezeichnet hat. Warten vor dem Start und nach der Ankunft zählt nicht. Die Pausen stehen mit ihrem Kilometer zwischen den Fotos. Hat ein Foto denselben Kilometer oder liegt es im Bereich „bis km …“, ist es bei dieser Pause entstanden.</p>
     <p>Den Ort neben jeder Pause holt die App von OpenStreetMap. Dorthin gehen nur die Koordinaten der Pausen, und jeder Ort wird nur einmal abgefragt. Ohne Internet fehlt der Ortsname, alles andere funktioniert.</p>
     <p><b>HEIC-Fotos</b> vom iPhone zeigt Safari direkt an. Andere Browser wie Chrome können das nicht, dort wandelt die App sie beim Laden in JPG um. Das dauert pro Foto ein bis zwei Sekunden.</p>
@@ -387,14 +390,41 @@ M.resolve=(m,tr,kAT,kAP)=>{if(!tr)return {err:'Erst oben die GPX-Datei laden.'};
 M.valOf=(m,kind)=>{if(!m||m.kind!==kind)return '';if(kind==='time'){const d=new Date(m.T);return z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());}
   if(kind==='gps')return m.la.toFixed(6)+', '+m.lo.toFixed(6);return String(Math.round(m.km*100)/100).replace('.',',');};
 M.fixHtml=(kind,val,err,timeHint)=>{const K={time:['Uhrzeit der Aufnahme',`<input type="time" step="1" value="${e(val)}">`,timeHint||'Das Datum nimmt die App von der Tour.'],
-    gps:['Breite, Länge',`<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="50.63802, 14.53613" value="${e(val)}">`,'Zum Beispiel aus Apple Karten: Stelle lange drücken, Koordinaten kopieren und hier einsetzen.'],
+    gps:['Breite, Länge',`<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="50.63802, 14.53613" value="${e(val)}">`,'Tipp unten auf der Karte auf die Stelle, oder setz Koordinaten ein, z. B. aus Apple Karten.'],
     km:['Streckenkilometer',`<input type="text" inputmode="decimal" autocomplete="off" placeholder="42,5" value="${e(val)}">`,'Der Kilometer der Stelle, so wie AvoMap ihn anzeigt.']}[kind];
   return `<div class="fix" data-kind="${kind}"><div class="fixhead"><span>Daten ergänzen</span><div class="seg" role="group" aria-label="Was ergänzen">${[['time','Uhrzeit'],['gps','GPS'],['km','Kilometer']].map(([k,l])=>`<button type="button" data-fixkind="${k}" aria-pressed="${k===kind}">${l}</button>`).join('')}</div></div>`+
-    `<label class="fixin"><span>${K[0]}</span>${K[1]}</label><p class="fixhint">${K[2]}</p>${err?`<p class="fixerr">${e(err)}</p>`:''}`+
+    `<label class="fixin"><span>${K[0]}</span>${K[1]}</label><p class="fixhint">${K[2]}</p>${kind==='gps'?'<div class="fixmap" role="application" aria-label="Karte mit deiner Strecke"></div><p class="fixhint fixmapinfo"></p>':''}${err?`<p class="fixerr">${e(err)}</p>`:''}`+
     `<div class="fixbtns"><button type="button" class="btn primary" data-fix="ok">Übernehmen</button><button type="button" class="btn" data-fix="cancel">Abbrechen</button></div></div>`;};
 M.keep=(id,fix,key)=>{const i=document.querySelector('#'+id+' .fix input');if(!i||!fix)return false;const box=i.closest('.fix'),li=i.closest('li');
   if(box.dataset.kind!==fix.kind||!li||li.dataset.key!==String(key))return false;fix.val=i.value;return document.activeElement===i;};
-M.focus=id=>{const i=document.querySelector('#'+id+' .fix input');if(i&&i.type!=='time')i.focus();};
+M.focus=id=>{const i=document.querySelector('#'+id+' .fix input');if(i&&i.type!=='time'&&i.closest('.fix').dataset.kind!=='gps')i.focus();};
+/* Karte zum Antippen (Leaflet + OpenStreetMap). Auf claude.ai laden keine Kartenbilder, dann bleibt die Strecke ohne Hintergrund. */
+let leafletP=null;
+M.loadLeaflet=()=>leafletP||(leafletP=new Promise((res,rej)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
+  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=()=>window.L?res(window.L):rej(new Error('fehlt'));s.onerror=()=>{leafletP=null;rej(new Error('nicht geladen'));};document.head.appendChild(s);}));
+M.mountMap=async(id,fix,tr,kAP)=>{
+  const box=document.querySelector('#'+id+' .fixmap'),out=document.querySelector('#'+id+' .fixmapinfo');if(!box||!tr)return;
+  const info=t=>{if(out)out.textContent=t;};
+  let L;try{L=await M.loadLeaflet();}catch(e){box.hidden=true;info('Die Karte konnte nicht geladen werden (Internet nötig). Trag die Koordinaten oben ein.');return;}
+  if(!box.isConnected)return;
+  const map=L.map(box,{attributionControl:true});
+  const tl=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  let fails=0,hint='';tl.on('tileerror',()=>{if(++fails===3){hint='Kartenhintergrund lädt hier nicht, die Strecke siehst du trotzdem. ';info(hint+'Tipp auf die Stelle.');}});
+  const line=L.polyline(tr.lat.map((a,i)=>[a,tr.lon[i]]),{color:'#b85300',weight:4,opacity:.9}).addTo(map);
+  const n=tr.lat.length-1,dot=(i,c)=>L.circleMarker([tr.lat[i],tr.lon[i]],{radius:6,color:'#fff',weight:2,fillColor:c,fillOpacity:1}).addTo(map);
+  dot(0,'#2b8a3e').bindTooltip('Start');dot(n,'#c92a2a').bindTooltip('Ziel');
+  if(fix.view)map.setView(fix.view.c,fix.view.z);else map.fitBounds(line.getBounds(),{padding:[16,16]});
+  map.on('moveend',()=>{fix.view={c:map.getCenter(),z:map.getZoom()};});
+  const inp=document.querySelector('#'+id+' .fix input');let mk=null;
+  const set=(ll,write)=>{if(!mk)mk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1c7ed6',fillOpacity:1}).addTo(map);else mk.setLatLng(ll);
+    if(write&&inp){inp.value=ll[0].toFixed(6)+', '+ll[1].toFixed(6);fix.val=inp.value;}
+    const g=kAP(ll[0],ll[1],null);
+    info(hint+(!g?'':g.far?'Dieser Punkt liegt '+(g.dist/1000).toFixed(1).replace('.',',')+' km neben deiner Strecke.':'Stelle bei km '+g.km.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+(g.dist>150?', '+Math.round(g.dist)+' m neben der Strecke':'')+'. Mit „Übernehmen“ bestätigen.'));};
+  map.on('click',e=>set([e.latlng.lat,e.latlng.lng],true));
+  const ll0=inp&&M.parseLL(inp.value);if(ll0)set(ll0,false);else info(hint+'Tipp auf der Karte auf die Stelle, an der die Aufnahme entstanden ist.');
+  if(inp)inp.addEventListener('input',()=>{const ll=M.parseLL(inp.value);if(ll)set(ll,false);});
+  setTimeout(()=>map.invalidateSize(),60);
+};
 M.flash=(id,key)=>{const li=document.querySelector('#'+id+' li[data-key="'+key+'"]');if(!li)return;li.scrollIntoView({behavior:'smooth',block:'center'});li.classList.add('moved');setTimeout(()=>li.classList.remove('moved'),2200);};
 return M;})();
 /* Speichern: zuerst über Claude, sonst Knopf mit Teilen-Menü (iPad: „In Dateien sichern“) bzw. normalem Download */
@@ -603,7 +633,7 @@ function render(){
     <div class="meta"><span class="name">${esc(r.name)}</span>
       <span class="sub">${r.km!=null?`<b>${i+1}</b> · `:''}${fmtT(r.t)}${r.via?` · <span class="badge${r.via==='GPS'?' gps':''}">${r.via}</span>`:''}${r.none?` · <span class="badge warn">nicht zuzuordnen</span>`:''}</span>
       ${r.note?`<span class="note">${esc(r.note)}</span>`:''}${fixBtn(r)}</div>${fixBox(r)}</li>`);
-  $('f-list').innerHTML=listItems().map(x=>x.stop?stopHtml(x.s):photoHtml[x.i]).join('');if(fiF)M.focus('f-list');
+  $('f-list').innerHTML=listItems().map(x=>x.stop?stopHtml(x.s):photoHtml[x.i]).join('');if(fiF)M.focus('f-list');if(S.fix&&S.fix.kind==='gps'&&!S.sample)M.mountMap('f-list',S.fix,S.track,kmAtPos);
   document.querySelectorAll('#fotos .seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===S.mode)));
   $('f-offIn').value=S.off;$('f-stopIn').value=S.stopMin;
   $('f-exportBox').hidden=S.sample||!S.photos.length;
@@ -1063,7 +1093,7 @@ function renderList(){if(S.fix&&!S.clips[S.fix.i])S.fix=null;const fiF=M.keep('v
       ${r.note?`<span class="note">${esc(r.note)}</span>`:''}
       ${S.sample?'':`<span class="ctl"><button type="button" class="mini" data-act="go" data-i="${S.clips.indexOf(c)}">Ansehen</button><button type="button" class="mini" data-act="back" data-i="${S.clips.indexOf(c)}">−1 s</button><button type="button" class="mini" data-act="fwd" data-i="${S.clips.indexOf(c)}">+1 s</button><button type="button" class="mini del" data-act="del" data-i="${S.clips.indexOf(c)}">Entfernen</button>${vFixBtn(r,ci)}</span>`}
     </div>${vFixBox(r,ci)}</li>`;}).join(''):'<li class="empty">Noch keine Clips. Spul im Video zur interessanten Stelle und tipp auf „Clip ab hier“.</li>';
-  if(fiF)M.focus('v-list');const nz=rows.filter(r=>r.none).length;$('v-sum').textContent=rows.length?rows.length+' Clips'+(nz?' · '+nz+' nicht zuzuordnen':'')+' · ca. '+mb(total):'';
+  if(fiF)M.focus('v-list');if(S.fix&&S.fix.kind==='gps'&&!S.sample)M.mountMap('v-list',S.fix,S.track,kmAtPos);const nz=rows.filter(r=>r.none).length;$('v-sum').textContent=rows.length?rows.length+' Clips'+(nz?' · '+nz+' nicht zuzuordnen':'')+' · ca. '+mb(total):'';
   $('v-zipBtn').disabled=S.sample||!rows.length||S.busy;
   drawStrip(rows);
   const f=rows[0];$('v-nameEx').textContent=!f||S.sample?'01_41,7km_14-35-20_2023-05-06.mov':(S.track?clipName(f,0,rows.length,f.abs):'Dashcam_'+localStamp(f.abs).file)+'.mov';
