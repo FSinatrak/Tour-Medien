@@ -217,6 +217,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .fix input{font:500 1rem var(--mono);padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;box-sizing:border-box;min-width:0;min-height:42px}
 .fixhint{margin:0;font-size:.82rem;color:var(--muted)}
 .fixerr{margin:0;font-size:.88rem;color:var(--warn)}
+.fixwarn{margin:0;padding:9px 12px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:.9rem}
 .fixbtns{display:flex;gap:8px;flex-wrap:wrap}
 .row.moved{outline:2px solid var(--accent);outline-offset:2px}
 .fixmap{position:relative;z-index:0;isolation:isolate;height:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--bg);cursor:crosshair}
@@ -397,14 +398,15 @@ M.resolve=(m,tr,kAT,kAP)=>{if(!tr)return {err:'Erst oben die GPX-Datei laden.'};
     if(g.far)return {err:'Dieser Punkt liegt '+(g.dist/1000).toFixed(1).replace('.',',')+' km neben deiner Strecke. Koordinaten prüfen (zuerst Breite, dann Länge).'};
     return {km:g.km,T:M.timeAtKm(tr,g.km),la:m.la,lo:m.lo};}
   const km=Math.max(0,Math.min(tr.total,m.km));const ll=M.posAtKm(tr,km);return {km,T:M.timeAtKm(tr,km),la:ll?ll[0]:null,lo:ll?ll[1]:null};};
+M.cur=(kind,T,la,lo,km)=>kind==='time'&&T!=null?{kind,T}:kind==='gps'&&la!=null?{kind,la,lo}:kind==='km'&&km!=null?{kind,km}:null;
 M.valOf=(m,kind)=>{if(!m||m.kind!==kind)return '';if(kind==='time'){const d=new Date(m.T);return z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());}
   if(kind==='gps')return m.la.toFixed(6)+', '+m.lo.toFixed(6);return String(Math.round(m.km*100)/100).replace('.',',');};
-M.fixHtml=(kind,val,err,timeHint)=>{const K={time:['Uhrzeit der Aufnahme',`<input type="time" step="1" value="${e(val)}">`,timeHint||'Das Datum nimmt die App von der Tour.'],
+M.fixHtml=(kind,val,err,timeHint,warn)=>{const K={time:['Uhrzeit der Aufnahme',`<input type="time" step="1" value="${e(val)}">`,timeHint||'Das Datum nimmt die App von der Tour.'],
     gps:['Breite, Länge',`<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="50.63802, 14.53613" value="${e(val)}">`,'Tipp unten auf der Karte auf die Stelle, oder setz Koordinaten ein, z. B. aus Apple Karten.'],
     km:['Streckenkilometer',`<input type="text" inputmode="decimal" autocomplete="off" placeholder="42,5" value="${e(val)}">`,'Der Kilometer der Stelle, so wie AvoMap ihn anzeigt.']}[kind];
   return `<div class="fix" data-kind="${kind}"><div class="fixhead"><span>Daten ergänzen</span><div class="seg" role="group" aria-label="Was ergänzen">${[['time','Uhrzeit'],['gps','GPS'],['km','Kilometer']].map(([k,l])=>`<button type="button" data-fixkind="${k}" aria-pressed="${k===kind}">${l}</button>`).join('')}</div></div>`+
-    `<label class="fixin"><span>${K[0]}</span>${K[1]}</label><p class="fixhint">${K[2]}</p>${kind==='gps'?'<div class="fixmap" role="application" aria-label="Karte mit deiner Strecke"></div><p class="fixhint fixmapinfo"></p>':''}${err?`<p class="fixerr">${e(err)}</p>`:''}`+
-    `<div class="fixbtns"><button type="button" class="btn primary" data-fix="ok">Übernehmen</button><button type="button" class="btn" data-fix="cancel">Abbrechen</button></div></div>`;};
+    `<label class="fixin"><span>${K[0]}</span>${K[1]}</label><p class="fixhint">${K[2]}</p>${kind==='gps'?'<div class="fixmap" role="application" aria-label="Karte mit deiner Strecke"></div><p class="fixhint fixmapinfo"></p>':''}${err?`<p class="fixerr">${e(err)}</p>`:''}${warn?`<p class="fixwarn">${e(warn)}</p>`:''}`+
+    `<div class="fixbtns"><button type="button" class="btn primary" data-fix="ok">${warn?'Überschreiben':'Übernehmen'}</button><button type="button" class="btn" data-fix="cancel">Abbrechen</button></div></div>`;};
 M.keep=(id,fix,key)=>{const i=document.querySelector('#'+id+' .fix input');if(!i||!fix)return false;const box=i.closest('.fix'),li=i.closest('li');
   if(box.dataset.kind!==fix.kind||!li||li.dataset.key!==String(key))return false;fix.val=i.value;return document.activeElement===i;};
 /* Zeitstrahl für Fotos und Clips: alle als Stecknadel mit Nummer, zu dicht liegende wandern eine Etage nach oben */
@@ -718,22 +720,26 @@ const resolveMan=m=>M.resolve(m,S.track,kmAtTime,kmAtPos);
 function fixBtn(r){if(S.sample||r.pi==null||(S.fix&&S.fix.pi===r.pi))return '';
   const del=`<button type="button" class="fixbtn del" data-delphoto="${r.pi}">Foto entfernen</button>`;
   if(r.man)return `<span class="fixctl"><button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ändern</button><button type="button" class="fixbtn plain" data-fixdel="${r.pi}">Ergänzung entfernen</button>${del}</span>`;
-  return `<span class="fixctl">${r.none?`<button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ergänzen</button>`:''}${del}</span>`;}
+  return `<span class="fixctl">${r.none?`<button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ergänzen</button>`:`<button type="button" class="fixbtn" data-fixopen="${r.pi}">Daten ändern</button>`}${del}</span>`;}
 /* Zweimal tippen zum Entfernen */
 function armed(b,label){if(b.classList.contains('arm'))return true;b.classList.add('arm');b.textContent='Wirklich entfernen?';setTimeout(()=>{if(b.isConnected){b.classList.remove('arm');b.textContent=label;}},3000);return false;}
 function photoInfo(){const n=S.photos.length;$('f-imgInfo').textContent=n?n+(n===1?' Foto':' Fotos')+' geladen · antippen für mehr':'Handy oder Helmkamera';$('f-pickImg').classList.toggle('done',n>0);}
-function fixBox(r){if(S.sample||!S.fix||S.fix.pi!==r.pi)return '';const p=S.photos[r.pi];const val=S.fix.val!=null?S.fix.val:M.valOf(p.man,S.fix.kind);return M.fixHtml(S.fix.kind,val,S.fix.err);}
+function fixBox(r){if(S.sample||!S.fix||S.fix.pi!==r.pi)return '';const p=S.photos[r.pi];const m=p.man||(r.none?null:M.cur(S.fix.kind,r.t,r.plat,r.plon,r.km));
+  const val=S.fix.val!=null?S.fix.val:M.valOf(m,S.fix.kind);return M.fixHtml(S.fix.kind,val,S.fix.err,null,S.fix.warn);}
 function applyFix(){const pi=S.fix.pi,p=S.photos[pi];if(!p){S.fix=null;render();return;}
   const inp=document.querySelector('#f-list .fix input'),val=inp?inp.value:'';
   const res=M.build(S.fix.kind,val,S.track);const R=res.err?res:resolveMan(res.man);
   if(R.err){S.fix.err=R.err;S.fix.val=val;render();M.focus('f-list');return;}
+  if(!p.man&&!S.fix.warn){const r=rows.find(x=>x.pi===pi);if(r&&!r.none&&r.km!=null){
+    S.fix.warn='Dieses Foto hat schon eigene Daten'+(r.t!=null?' (Aufnahmezeit '+fmtT(r.t)+(r.via==='GPS'?', GPS-Standort':'')+')':r.via==='GPS'?' (GPS-Standort)':'')+' und liegt bisher bei km '+fmtKm(r.km)+'. „Überschreiben“ ersetzt sie. Mit „Ergänzung entfernen“ kommst du später zu den Originaldaten zurück.';
+    S.fix.err='';S.fix.val=val;render();return;}}
   p.man=res.man;S.fix=null;render();M.flash('f-list',pi);}
 $('f-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.delphoto!=null){if(!armed(b,'Foto entfernen'))return;const p=S.photos.splice(+b.dataset.delphoto,1)[0];if(p)URL.revokeObjectURL(p.url);S.fix=null;photoInfo();render();return;}
   if(b.dataset.fixopen!=null){const pi=+b.dataset.fixopen,p=S.photos[pi];if(!p)return;S.fix={pi,kind:p.man?p.man.kind:'time',val:null,err:''};render();M.focus('f-list');return;}
   if(b.dataset.fixdel!=null){const pi=+b.dataset.fixdel,p=S.photos[pi];if(p)delete p.man;S.fix=null;render();M.flash('f-list',pi);return;}
   if(!S.fix)return;
-  if(b.dataset.fixkind){S.fix.kind=b.dataset.fixkind;S.fix.val=null;S.fix.err='';render();M.focus('f-list');return;}
+  if(b.dataset.fixkind){S.fix.kind=b.dataset.fixkind;S.fix.val=null;S.fix.err='';S.fix.warn='';render();M.focus('f-list');return;}
   if(b.dataset.fix==='cancel'){S.fix=null;render();return;}
   if(b.dataset.fix==='ok')applyFix();});
 $('f-list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.fix')){e.preventDefault();applyFix();}});
@@ -1030,18 +1036,22 @@ function clipMeta(v,c,s){const R=c.man&&S.track?resolveMan(c.man):null;const sta
   return {startMs,pos:posAt(v,s/v.fps)};}
 function vFixBtn(r,ci){if(S.fix&&S.fix.i===ci)return '';
   if(r.man||(r.v&&r.v.tsrc==='man'))return `<button type="button" class="mini fixbtn" data-fixopen="${ci}">Daten ändern</button><button type="button" class="mini fixbtn plain" data-fixdel="${ci}">Ergänzung entfernen</button>`;
-  return r.none?`<button type="button" class="mini fixbtn" data-fixopen="${ci}">Daten ergänzen</button>`:'';}
+  return `<button type="button" class="mini fixbtn" data-fixopen="${ci}">${r.none?'Daten ergänzen':'Daten ändern'}</button>`;}
 function vFixBox(r,ci){if(S.sample||!S.fix||S.fix.i!==ci)return '';const c=r.c,v=r.v;
-  const m=c.man||(v.tsrc==='man'?{kind:'time',T:v.t0+c.start*1000}:null);
+  const m=c.man||(v.tsrc==='man'?{kind:'time',T:v.t0+c.start*1000}:null)||(r.none?null:M.cur(S.fix.kind,r.abs,r.pos&&r.pos.la,r.pos&&r.pos.lo,r.km));
   const val=S.fix.val!=null?S.fix.val:M.valOf(m,S.fix.kind);
-  return M.fixHtml(S.fix.kind,val,S.fix.err,'Uhrzeit am Anfang dieses Clips. Gilt für das ganze Video: alle Clips daraus rücken mit.');}
+  return M.fixHtml(S.fix.kind,val,S.fix.err,v.hasGps?'Uhrzeit am Anfang dieses Clips. Sie ersetzt die GPS-Position aus dem Video.':'Uhrzeit am Anfang dieses Clips. Gilt für das ganze Video: alle Clips daraus rücken mit.',S.fix.warn);}
 function vApplyFix(){const ci=S.fix.i,c=S.clips[ci];if(!c){S.fix=null;renderList();return;}const v=S.videos.find(x=>x.id===c.vid);
   const inp=document.querySelector('#v-list .fix input'),val=inp?inp.value:'';
   const res=M.build(S.fix.kind,val,S.track);let err=res.err;
   if(!err&&res.man.kind==='time'){if(!kmAtTime(res.man.T))err=M.outMsg(S.track);}
   else if(!err)err=resolveMan(res.man).err;
   if(err){S.fix.err=err;S.fix.val=val;renderList();M.focus('v-list');return;}
-  if(res.man.kind==='time'){if(!v.orig)v.orig={t0:v.t0,t0c:v.t0c,tsrc:v.tsrc};v.t0=res.man.T-c.start*1000;v.t0c=null;v.tsrc='man';delete c.man;S.videos.sort((a,b)=>a.t0-b.t0);}
+  if(!c.man&&v.tsrc!=='man'&&!S.fix.warn){const r=clipInfo(c);if(!r.none&&r.km!=null){
+    S.fix.warn='Dieser Clip hat schon eigene Daten ('+(v.hasGps?'GPS aus dem Video':'Aufnahmezeit '+fmtClock(r.abs))+') und liegt bisher bei km '+fmtKm(r.km)+'. „Überschreiben“ ersetzt sie. Mit „Ergänzung entfernen“ kommst du später zu den Originaldaten zurück.';
+    S.fix.err='';S.fix.val=val;renderList();return;}}
+  if(res.man.kind==='time'&&v.hasGps)c.man=res.man;
+  else if(res.man.kind==='time'){if(!v.orig)v.orig={t0:v.t0,t0c:v.t0c,tsrc:v.tsrc};v.t0=res.man.T-c.start*1000;v.t0c=null;v.tsrc='man';delete c.man;S.videos.sort((a,b)=>a.t0-b.t0);}
   else c.man=res.man;
   S.fix=null;render();M.flash('v-list',ci);}
 function chooseT0(v){if(!v.t0c)return;const tr=S.track;if(!tr||tr.ti.length<2){v.t0=v.t0c[0];v.utc=false;return;}
@@ -1194,7 +1204,7 @@ $('v-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!
     if(c.man)delete c.man;else if(v&&v.orig){v.t0=v.orig.t0;v.t0c=v.orig.t0c;v.tsrc=v.orig.tsrc;delete v.orig;chooseAll();}
     S.fix=null;render();M.flash('v-list',ci);return;}
   if(!S.fix)return;
-  if(b.dataset.fixkind){S.fix.kind=b.dataset.fixkind;S.fix.val=null;S.fix.err='';renderList();M.focus('v-list');return;}
+  if(b.dataset.fixkind){S.fix.kind=b.dataset.fixkind;S.fix.val=null;S.fix.err='';S.fix.warn='';renderList();M.focus('v-list');return;}
   if(b.dataset.fix==='cancel'){S.fix=null;renderList();return;}
   if(b.dataset.fix==='ok')vApplyFix();});
 $('v-list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.fix')){e.preventDefault();vApplyFix();}});
