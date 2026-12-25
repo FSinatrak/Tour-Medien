@@ -284,6 +284,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <p><b>Daten ergänzen:</b> Bei so einem Foto kannst du Uhrzeit, GPS-Position oder Streckenkilometer von Hand eintragen. Dann rückt es an die passende Stelle, und die Kopie in der ZIP-Datei bekommt Aufnahmezeit und Standort mitgeschrieben (aus deiner GPX-Strecke ergänzt). Dein Original bleibt unverändert.</p>
     <p><b>Pausen</b> (P) liest die App aus der GPX-Datei: Stellen, an denen du mindestens so lange wie eingestellt (Standard 7 Minuten) im Umkreis von etwa 75 m geblieben bist, auch wenn das Gerät in der Zeit nichts aufgezeichnet hat. Warten vor dem Start und nach der Ankunft zählt nicht. Die Pausen stehen mit ihrem Kilometer zwischen den Fotos. Hat ein Foto denselben Kilometer oder liegt es im Bereich „bis km …“, ist es bei dieser Pause entstanden.</p>
     <p>Den Ort neben jeder Pause holt die App von OpenStreetMap. Dorthin gehen nur die Koordinaten der Pausen, und jeder Ort wird nur einmal abgefragt. Ohne Internet fehlt der Ortsname, alles andere funktioniert.</p>
+    <p><b>HEIC-Fotos</b> vom iPhone zeigt Safari direkt an. Andere Browser wie Chrome können das nicht, dort wandelt die App sie beim Laden in JPG um. Das dauert pro Foto ein bis zwei Sekunden.</p>
     <p>Alles läuft im Browser. Fotos und Strecke verlassen dein Gerät nicht.</p>
   </footer>
 
@@ -516,7 +517,20 @@ async function readPhoto(file){
     if(/sena/i.test(file.name))p.helm=true;
     if(!p.helm)try{const g=await exifr.gps(file);if(g&&isFinite(g.latitude)&&isFinite(g.longitude)&&!(g.latitude===0&&g.longitude===0)){p.lat=g.latitude;p.lon=g.longitude;}}catch(err){}
   }
+  if(isHeic(file))await heicFix(p);
   return p;
+}
+/* HEIC: Safari zeigt es selbst an, andere Browser (Chrome, Firefox) bekommen eine JPG-Umwandlung */
+const isHeic=f=>/\.hei[cf]$/i.test(f.name)||/image\/hei[cf]/i.test(f.type||'');
+let heicNative=null,heicLib=null;
+const imgOk=url=>new Promise(res=>{const im=new Image();const t=setTimeout(()=>res(false),4000);im.onload=()=>{clearTimeout(t);res(im.naturalWidth>0);};im.onerror=()=>{clearTimeout(t);res(false);};im.src=url;});
+function loadHeicLib(){return heicLib||(heicLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+  s.onload=()=>window.heic2any?res(window.heic2any):rej(new Error('fehlt'));s.onerror=()=>{heicLib=null;rej(new Error('nicht geladen'));};document.head.appendChild(s);}));}
+async function heicFix(p){
+  if(await imgOk(p.url))return;
+  try{$('f-imgInfo').textContent='Wandle HEIC um: '+p.name+' …';const conv=await loadHeicLib();let b=await conv({blob:p.file,toType:'image/jpeg',quality:0.92});if(Array.isArray(b))b=b[0];
+    URL.revokeObjectURL(p.url);p.dec=b;p.url=URL.createObjectURL(b);}
+  catch(e){p.heicErr=true;}
 }
 
 /* ---------- Berechnung ---------- */
@@ -630,7 +644,7 @@ async function makeZip(){
   if(!window.JSZip){say('Die ZIP-Bibliothek wurde nicht geladen. Prüfe die Internetverbindung und lade die Seite neu.');return;}
   const max=Number($('f-sizeSel').value),zip=new JSZip(),bad=[];let before=0,after=0;btn.disabled=true;say('');
   for(let i=0;i<rows.length;i++){const r=rows[i];btn.textContent='Verkleinere '+(i+1)+' von '+rows.length+' …';
-    try{const b=await withExif(await shrink(r.file,max),r);zip.file(copyName(r,i),b);before+=r.file.size;after+=b.size;}catch(e){bad.push(r.name);}}
+    try{const b=await withExif(await shrink((S.photos[r.pi]&&S.photos[r.pi].dec)||r.file,max),r);zip.file(copyName(r,i),b);before+=r.file.size;after+=b.size;}catch(e){bad.push(r.name);}}
   btn.textContent='Packe ZIP …';
   try{
     const z=await zip.generateAsync({type:'blob',compression:'STORE'});
@@ -675,6 +689,7 @@ $('f-imgIn').addEventListener('change',async e=>{const fs=[...e.target.files];if
   for(const f of fs){if(known.has(f.name+'|'+f.size))continue;S.photos.push(await readPhoto(f));}
   $('f-imgInfo').textContent=S.photos.length+' Fotos geladen · antippen für mehr';$('f-pickImg').classList.add('done');
   if(!window.exifr)showMsg('Die Bibliothek zum Lesen der Foto-Daten wurde nicht geladen. Prüfe die Internetverbindung und lade die Seite neu.');
+  else if(S.photos.some(p=>p.heicErr))showMsg('Diese HEIC-Fotos konnte der Browser nicht umwandeln: '+S.photos.filter(p=>p.heicErr).map(p=>p.name).join(', ')+'. Für die Umwandlung braucht die App Internet. In Safari geht es ohne.');
   else if(!S.track)showMsg('Jetzt noch die GPX-Datei wählen.');else showMsg('');
   render();e.target.value='';});
 document.querySelectorAll('#fotos .seg button').forEach(b=>b.addEventListener('click',()=>{S.mode=b.dataset.mode;save();render();}));
